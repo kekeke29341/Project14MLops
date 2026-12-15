@@ -193,3 +193,42 @@ def test_sagemaker_spec_and_cli(tmp_path):
     out = write_pipeline_spec(tmp_path / "pipeline.json", bucket="b")
     loaded = json.loads(out.read_text(encoding="utf-8"))
     assert loaded["steps"][0]["name"] == "SyncAndFeatures"
+
+
+def test_feature_job_requires_labels_and_runs_as_script(tmp_path):
+    import subprocess
+    import sys
+
+    readings, faults = simulate_streams(120.0, seed=0)
+    raw_dir = tmp_path / "raw"
+    for device, samples in readings.items():
+        write_readings_jsonl(raw_dir / f"device={device}" / "part-0000.jsonl", samples)
+    with pytest.raises(ValueError):
+        run_feature_job(raw_dir, tmp_path / "out", labels_json=None)
+    with pytest.raises(FileNotFoundError):
+        run_feature_job(raw_dir, tmp_path / "out", labels_json=tmp_path / "missing.json")
+    labels = tmp_path / "labels.json"
+    labels.write_text(json.dumps(faults), encoding="utf-8")
+    script = subprocess.run(
+        [sys.executable, "mlops_pipeline/feature_job.py", "--help"],
+        capture_output=True, text=True, cwd=str(__import__("pathlib").Path(__file__).resolve().parents[1]),
+    )
+    assert script.returncode == 0
+    train_script = subprocess.run(
+        [sys.executable, "mlops_pipeline/train_job.py", "--help"],
+        capture_output=True, text=True, cwd=str(__import__("pathlib").Path(__file__).resolve().parents[1]),
+    )
+    assert train_script.returncode == 0
+    # Training refuses a CSV whose labels are all zero / missing.
+    out_dir = tmp_path / "feat"
+    run_feature_job(raw_dir, out_dir, labels_json=labels)
+    train_csv = out_dir / "train.csv"
+    header, *rows = train_csv.read_text(encoding="utf-8").splitlines()
+    label_idx = header.split(",").index("label")
+    for i, line in enumerate(rows):
+        cols = line.split(",")
+        cols[label_idx] = "0"
+        rows[i] = ",".join(cols)
+    train_csv.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        run_train_job(out_dir, tmp_path / "model", steps=10)

@@ -39,10 +39,10 @@ mlops_pipeline/io_utils.py       窓テーブルの CSV 入出力
 mlops_pipeline/pipeline.py       ローカルの一気通貫実行（収集 → 同期 → 学習 → 公開）
 mlops_pipeline/feature_job.py    SageMaker Processing 契約の特徴量ジョブ
 mlops_pipeline/train_job.py      SageMaker Training 契約の学習ジョブ（SM_CHANNEL_TRAIN / SM_MODEL_DIR）
-mlops_pipeline/sagemaker_spec.py Pipeline 仕様 JSON（dry-run）と SDK での生成
+mlops_pipeline/sagemaker_spec.py 独自 JSON の Pipeline 仕様（dry-run）と ProcessingStep だけの SDK 生成
 mlops_pipeline/__main__.py       CLI（demo / sagemaker-spec）
 deploy/terraform/main.tf         S3、ECR、SageMaker 実行ロールの Terraform
-deploy/sagemaker_pipeline.json   生成済みの Pipeline 仕様
+deploy/sagemaker_pipeline.json   生成済みの独自 JSON Pipeline 仕様（例示アカウントのプレースホルダ入り）
 deploy/README.md                 AWS に載せるときの構成と手順
 tests/                           8 件のテスト（S3 はフェイククライアントで検証）
 legacy/                          元のマニフェスト集（当時のまま）
@@ -79,27 +79,29 @@ manifest checksum ok: True
 | ローカル | AWS |
 |---|---|
 | `LocalObjectStore` | `S3ObjectStore`（boto3 の `put_object` / `get_object` / `list_objects_v2`。接続先バケットとプレフィクスを指定） |
-| `feature_job.py --raw-dir ... --out-dir ...` | SageMaker Processing ジョブ（S3 の `raw/` と `labels/labels.json` を入力し `features/` へ出力） |
-| `train_job.py`（`SM_CHANNEL_TRAIN` / `SM_MODEL_DIR`） | SageMaker Training ジョブ |
-| `python -m mlops_pipeline sagemaker-spec` | SageMaker Pipeline（Processing → Training → RegisterModel）の仕様 |
+| `python -m mlops_pipeline.feature_job --raw-dir ... --out-dir ... --labels-json ...`（直接スクリプト実行も可） | SageMaker Processing ジョブ（S3 の `raw/` と `labels/labels.json` を入力し `features/` へ出力。ラベル JSON が無い・読めない場合は例外） |
+| `python -m mlops_pipeline.train_job`（`SM_CHANNEL_TRAIN` / `SM_MODEL_DIR`） | SageMaker Training ジョブ（ラベルなし・片方クラス欠落の CSV は拒否） |
+| `python -m mlops_pipeline sagemaker-spec` | SageMaker Pipeline 相当の構成を表す独自 JSON（Processing → Training → RegisterModel）。SDK で実際に生成するのは ProcessingStep のみ |
 | — | `deploy/terraform/main.tf`（S3、ECR、SageMaker ロール） |
 
-S3 アダプタとコンテナ契約はユニットテストで検証していますが、**実際の AWS アカウントでは実行していません**。Terraform も `terraform apply` は未実施です。
+S3 アダプタとコンテナ契約はユニットテストで検証していますが、**実際の AWS アカウントでは実行していません**。Terraform も `terraform validate` と `terraform apply` は未実施です。推論エンドポイントの作成コードは未実装です。SageMaker 向けの仕様は独自 JSON（dry-run）で、SDK で生成できるのは ProcessingStep までです。`deploy/sagemaker_pipeline.json` は例示アカウントのプレースホルダを含みます。
 
 ## テスト
 
-`tests/test_mlops_pipeline.py` は次を確認します。
+`tests/test_mlops_pipeline.py`（9 件）は次を確認します。
 
 - ローカルストアと S3 ストアの読み書き・一覧・存在確認（S3 はページネーションとプレフィクスを含む）
 - デバイスの非同期ストリーム生成と決定性、パーティション付き JSONL の収集と再読み込み
 - 10 秒窓での時刻同期、ラベル付け、欠測インジケータ
 - 特徴量ジョブ → 学習ジョブのコンテナ契約（CSV と `model.json` / `metrics.json` の受け渡し）
 - ローカルの一気通貫実行、マニフェストのチェックサム検証、改ざん検出
-- SageMaker Pipeline 仕様のステップ構成と出力の JSON
+- SageMaker 仕様 JSON のステップ構成と出力、ラベル欠落時の例外、スクリプト直接実行
 
 ## 制限事項
 
-- センサーは合成データです（実機のロボットやカメラのデータは含みません）
-- モデルは小さなロジスティック回帰で、深層モデルや GPU 学習は含みません
-- AWS 上での実行、Terraform の適用、SageMaker エンドポイントの作成は未検証です
+- センサーは合成データです（実機のロボットやカメラのデータは含みません）。時刻同期は単一時計 + ジッタによるシミュレーションです
+- モデルは小さなロジスティック回帰で、深層モデルや GPU 学習は含みません。シード 0〜7 で F1 は 0.62〜0.92 と振れることを確認しています
+- AWS 上での実行、Terraform の validate/apply、SageMaker エンドポイントの作成は未検証です。推論エンドポイントは未実装です
+- `deploy/sagemaker_pipeline.json` は独自 JSON の dry-run 仕様で、SDK で生成できるのは ProcessingStep のみです。Terraform の ECR リポジトリは自前イメージ用で既定仕様からは参照していません
+- マニフェストの SHA-256 は偶発的な破損の検出用で、署名ではありません
 - 旧 `legacy/` のマニフェストは当時のまま残しており、動作しません

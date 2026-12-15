@@ -72,7 +72,9 @@ resource "aws_s3_bucket_public_access_block" "data" {
   restrict_public_buckets = true
 }
 
-# --- Container image registry for processing / training images --------------
+# --- Container image registry for custom processing / training images --------
+# The default pipeline spec uses the AWS-managed scikit-learn image; this ECR
+# repository is for a self-built image and is not referenced by the default spec.
 
 resource "aws_ecr_repository" "pipeline" {
   name                 = "${var.project_name}/sensor-fault-pipeline"
@@ -96,7 +98,8 @@ data "aws_iam_policy_document" "sagemaker_assume_role" {
 }
 
 resource "aws_iam_role" "sagemaker" {
-  name               = "${var.project_name}-sagemaker-role"
+  # Matches the default role name used by mlops_pipeline/sagemaker_spec.py
+  name               = "SageMakerExecutionRole"
   assume_role_policy = data.aws_iam_policy_document.sagemaker_assume_role.json
   tags               = local.tags
 }

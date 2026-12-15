@@ -9,15 +9,24 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
 
-from .features import FeatureStats
-from .io_utils import read_windows_csv
-from .metrics import binary_metrics
-from .model import LogisticModel
-from .pipeline import DEVICE_NAMES, score_with
+if __package__ in (None, ""):  # allow ``python mlops_pipeline/train_job.py``
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from mlops_pipeline.features import FeatureStats
+    from mlops_pipeline.io_utils import read_windows_csv
+    from mlops_pipeline.metrics import binary_metrics
+    from mlops_pipeline.model import LogisticModel
+    from mlops_pipeline.pipeline import DEVICE_NAMES, score_with
+else:
+    from .features import FeatureStats
+    from .io_utils import read_windows_csv
+    from .metrics import binary_metrics
+    from .model import LogisticModel
+    from .pipeline import DEVICE_NAMES, score_with
 
 
 def run_train_job(
@@ -34,8 +43,19 @@ def run_train_job(
     model_dir.mkdir(parents=True, exist_ok=True)
     train_rows, _ = read_windows_csv(train_dir / "train.csv")
     test_rows, _ = read_windows_csv(train_dir / "test.csv")
-    y_train = np.array([row.label or 0 for row in train_rows], dtype=np.float64)
-    y_test = np.array([row.label or 0 for row in test_rows], dtype=np.float64)
+    if not train_rows or not test_rows:
+        raise ValueError("train.csv and test.csv must be non-empty")
+    for name, rows in (("train", train_rows), ("test", test_rows)):
+        missing = sum(1 for row in rows if row.label is None)
+        if missing:
+            raise ValueError(f"{name}.csv has {missing} unlabelled windows; refusing to train")
+        labels = {int(row.label) for row in rows}
+        if labels != {0, 1}:
+            raise ValueError(
+                f"{name}.csv must contain both normal (0) and fault (1) labels; got {sorted(labels)}"
+            )
+    y_train = np.array([row.label for row in train_rows], dtype=np.float64)
+    y_test = np.array([row.label for row in test_rows], dtype=np.float64)
     stats = FeatureStats.fit(train_rows, DEVICE_NAMES)
     x_train = stats.transform(train_rows)
     model = LogisticModel.fit(
