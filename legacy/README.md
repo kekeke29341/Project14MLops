@@ -8,3 +8,5 @@
 - `monitoring/` — Prometheus / Grafana の設定例
 
 現在の実装は親ディレクトリの `mlops_pipeline/` と `deploy/` にあります。
+
+注意: `legacy/` の YAML / Terraform 見本には `admin` や `mlflow-password` などのダミーの認証情報が含まれます。当時の見本をそのまま残したもので、実際の環境では使用しないでください。

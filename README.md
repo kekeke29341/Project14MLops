@@ -104,4 +104,4 @@ S3 アダプタとコンテナ契約はユニットテストで検証してい�
 - AWS 上での実行、Terraform の validate/apply、SageMaker エンドポイントの作成は未検証です。推論エンドポイントは未実装です
 - `deploy/sagemaker_pipeline.json` は独自 JSON の dry-run 仕様で、SDK で生成できるのは ProcessingStep のみです。Terraform の ECR リポジトリは自前イメージ用で既定仕様からは参照していません
 - マニフェストの SHA-256 は偶発的な破損の検出用で、署名ではありません
-- 旧 `legacy/` のマニフェストは当時のまま残しており、動作しません
+- 旧 `legacy/` のマニフェストは当時のまま残しており、動作しません。`legacy/` には `admin` / `mlflow-password` などのダミー認証情報が含まれますが、実際の環境では使用しないでください
