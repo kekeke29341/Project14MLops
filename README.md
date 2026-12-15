@@ -1,6 +1,6 @@
 # MLOps Platform
 
-機械学習モデルの開発、学習、デプロイ、モニタリングのためのMLOpsプラットフォーム
+学習、パイプライン定義、配信マニフェスト、監視設定をディレクトリで分けた構成例です。このリポジトリ単体で Kubeflow や Airflow が立ち上がるわけではなく、各ファイルは実クラスタのマニフェストとスクリプトの見本です。
 
 ## 概要
 
@@ -19,11 +19,11 @@ project_root/
 │   ├── dataloader.py      # データの前処理・読み込み
 │── pipelines/             # MLOps関連のパイプライン
 │   ├── airflow/           # AirflowのDAGファイル
-│   │   ├── etl_dag.py     # ETLパイプライン
-│   │   ├── train_dag.py   # モデル学習のAirflow DAG
+│   │   ├── etl-dag.py     # ETLパイプライン
+│   │   ├── train-dag.py   # モデル学習のAirflow DAG
 │   ├── kubeflow/          # Kubeflow Pipelines用のスクリプト
-│   │   ├── train_pipeline.py
-│   │   ├── deploy_pipeline.py
+│   │   ├── train-pipeline.py
+│   │   ├── deploy-pipeline.py
 │   ├── mlflow/            # MLflowのモデル管理関連
 │   │   ├── tracking.py
 │   ├── terraform/         # インフラ構築のTerraformスクリプト
@@ -132,7 +132,7 @@ airflow dags trigger ml_data_etl
 ```bash
 # Kubeflow Pipelinesを使用したデプロイ
 cd pipelines/kubeflow
-python deploy_pipeline.py --model-path /path/to/model --model-name your-model-name
+python deploy-pipeline.py --model-path /path/to/model --model-name your-model-name
 ```
 
 または、KFServingマニフェストを直接適用：

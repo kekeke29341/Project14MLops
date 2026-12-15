@@ -113,3 +113,8 @@ models/*
 *.temp
 .cache/
 *.bak
+# local junk (do not commit build output or editor files)
+*.pyc
+nohup.out
+*.gch
+a.out
